@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='utf-8'?>
+<UserData>
+    <Login>U028643_Test2</Login>
+    <Jmeno>Test</Jmeno>
+    <Prijmeni>Testovič</Prijmeni>
+    <Office>Office</Office>
+    <Department>Department</Department>
+    <Manager>U028643</Manager>
+    <Email>Test.Testovic@celnisprava.gov.cz</Email>
+    <Server>\\R520301NT03V\Home</Server>
+    <Description>Description</Description>
+    <Company>Company</Company>
+    <Skupiny>SU_CZ520000_Plocha;SU_CZ520000_AllUsers</Skupiny>
+</UserData>

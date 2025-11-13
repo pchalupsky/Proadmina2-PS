@@ -1,0 +1,145 @@
+name: PowerShell Validation
+
+on:
+  push:
+    branches: [ main, develop ]
+    paths:
+      - '**.ps1'
+      - '.github/workflows/*.yml'
+  pull_request:
+    branches: [ main, develop ]
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: windows-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v3
+
+    - name: Check PowerShell Version
+      run: |
+        $PSVersionTable
+        if ($PSVersionTable.PSVersion.Major -lt 5) {
+          Write-Error "PowerShell 5.0+ is required"
+          exit 1
+        }
+
+    - name: Validate PowerShell Syntax
+      run: |
+        $scripts = Get-ChildItem -Path . -Filter '*.ps1' -Recurse
+        $errors = @()
+        
+        foreach ($script in $scripts) {
+          Write-Host "Checking: $($script.FullName)"
+          try {
+            $null = [System.Management.Automation.PSParser]::Tokenize((Get-Content $script.FullName), [ref]$null)
+            Write-Host "✓ $($script.Name) OK"
+          } catch {
+            $errors += "$($script.Name): $_"
+            Write-Host "✗ $($script.Name) FAILED"
+          }
+        }
+        
+        if ($errors.Count -gt 0) {
+          Write-Error "Syntax errors found:`n$($errors -join "`n")"
+          exit 1
+        }
+
+    - name: Check PSScriptAnalyzer Rules
+      run: |
+        Install-Module -Name PSScriptAnalyzer -Force -Confirm:$false
+        $scripts = Get-ChildItem -Path . -Filter '*.ps1' -Recurse
+        
+        foreach ($script in $scripts) {
+          Write-Host "Analyzing: $($script.FullName)"
+          $results = Invoke-ScriptAnalyzer -Path $script.FullName -IncludeRule PSAvoidUsingPlainTextForPassword,PSUseBOMForUnicodeEncodedFile
+          
+          if ($results) {
+            Write-Warning "Issues in $($script.Name):"
+            $results | ForEach-Object { Write-Host "  - $($_.RuleName): $($_.Message)" }
+          } else {
+            Write-Host "✓ $($script.Name) analysis passed"
+          }
+        }
+
+    - name: Check README Files
+      run: |
+        $readmeFiles = @(
+          'README.md',
+          'Remove-StoredCredentials/README_RemoveUserCreds.md',
+          'Restore-StoredCredentials/README_RestoreUserCreds.md',
+          'CHANGELOG.md'
+        )
+        
+        foreach ($file in $readmeFiles) {
+          if (Test-Path $file) {
+            Write-Host "✓ Found: $file"
+          } else {
+            Write-Error "Missing: $file"
+            exit 1
+          }
+        }
+
+    - name: Check for Sensitive Data
+      run: |
+        $sensitivePatterns = @(
+          '(?i)password\s*=\s*[''"]'
+          '(?i)api[-_]?key\s*=\s*[''"]'
+          '(?i)secret\s*=\s*[''"]'
+          '\$env:.*PASSWORD'
+          'ConvertTo-SecureString.*AsPlainText'
+        )
+        
+        $files = Get-ChildItem -Path . -Filter '*.ps1' -Recurse
+        $found = $false
+        
+        foreach ($file in $files) {
+          $content = Get-Content $file.FullName -Raw
+          foreach ($pattern in $sensitivePatterns) {
+            if ($content -match $pattern) {
+              Write-Error "Potential sensitive data in $($file.Name): $pattern"
+              $found = $true
+            }
+          }
+        }
+        
+        if ($found) {
+          exit 1
+        }
+
+    - name: Validate UTF-8 BOM Encoding
+      run: |
+        $scripts = Get-ChildItem -Path . -Filter '*.ps1' -Recurse
+        
+        foreach ($script in $scripts) {
+          $bytes = Get-Content $script.FullName -AsByteStream -TotalCount 3
+          $utf8bom = @(239, 187, 191)
+          
+          if ($bytes -join ',' -eq ($utf8bom -join ',')) {
+            Write-Host "✓ $($script.Name) has UTF-8 BOM"
+          } else {
+            Write-Warning "$($script.Name) might be missing UTF-8 BOM"
+          }
+        }
+
+  security:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+
+    - name: Run Trivy Security Scan
+      uses: aquasecurity/trivy-action@master
+      with:
+        scan-type: 'fs'
+        scan-ref: '.'
+        format: 'sarif'
+        output: 'trivy-results.sarif'
+
+    - name: Upload Trivy Results
+      uses: github/codeql-action/upload-sarif@v2
+      with:
+        sarif_file: 'trivy-results.sarif'

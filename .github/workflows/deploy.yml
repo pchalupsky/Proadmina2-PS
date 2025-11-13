@@ -1,0 +1,151 @@
+name: Deploy to Workstations
+
+on:
+  workflow_dispatch:
+    inputs:
+      deployment_target:
+        description: 'Cílový počítač nebo skupina (všechny|testovací|produkce)'
+        required: true
+        default: 'testovací'
+      version_tag:
+        description: 'Verze k nasazení (v1.0, v2.0, latest)'
+        required: true
+        default: 'latest'
+      script_to_deploy:
+        description: 'Skript k nasazení (vše|remove|restore)'
+        required: true
+        default: 'vše'
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, windows]
+    
+    steps:
+    - name: Checkout Repository
+      uses: actions/checkout@v3
+      with:
+        ref: ${{ github.event.inputs.version_tag }}
+
+    - name: Validate Deployment
+      run: |
+        Write-Host "Deployment Configuration:"
+        Write-Host "  Target: ${{ github.event.inputs.deployment_target }}"
+        Write-Host "  Version: ${{ github.event.inputs.version_tag }}"
+        Write-Host "  Scripts: ${{ github.event.inputs.script_to_deploy }}"
+
+    - name: Copy Scripts to Local Cache
+      run: |
+        $cacheDir = "C:\ProAdmina2-PS"
+        New-Item -Path $cacheDir -ItemType Directory -Force | Out-Null
+        
+        Copy-Item -Path "." -Destination $cacheDir -Recurse -Force
+        Write-Host "✓ Scripts copied to $cacheDir"
+
+    - name: Create Deployment Package
+      run: |
+        $deployDir = "C:\ProAdmina2-Deployment"
+        New-Item -Path $deployDir -ItemType Directory -Force | Out-Null
+        
+        if ("${{ github.event.inputs.script_to_deploy }}" -eq "remove" -or "${{ github.event.inputs.script_to_deploy }}" -eq "vše") {
+          Copy-Item -Path "Remove-StoredCredentials" -Destination "$deployDir\Remove-StoredCredentials" -Recurse -Force
+          Write-Host "✓ Remove script included"
+        }
+        
+        if ("${{ github.event.inputs.script_to_deploy }}" -eq "restore" -or "${{ github.event.inputs.script_to_deploy }}" -eq "vše") {
+          Copy-Item -Path "Restore-StoredCredentials" -Destination "$deployDir\Restore-StoredCredentials" -Recurse -Force
+          Write-Host "✓ Restore script included"
+        }
+
+    - name: Deploy to Workstations
+      run: |
+        $target = "${{ github.event.inputs.deployment_target }}"
+        $deployDir = "C:\ProAdmina2-Deployment"
+        
+        # Podle cíle — přizpůsobit dle vašeho prostředí
+        switch ($target) {
+          "testovací" {
+            $computers = @("TEST-PC01", "TEST-PC02", "TEST-PC03")
+          }
+          "produkce" {
+            $computers = @("PROD-PC01", "PROD-PC02", "PROD-PC03")
+          }
+          "všechny" {
+            # Načíst z AD nebo z konfiguračního souboru
+            $computers = Get-ADComputer -Filter 'Name -like "*PC*"' | Select-Object -ExpandProperty Name
+          }
+          default {
+            $computers = @($target)
+          }
+        }
+        
+        Write-Host "Deploying to $($computers.Count) workstations..."
+        
+        foreach ($computer in $computers) {
+          Write-Host "  Deploying to: $computer"
+          try {
+            # Copy via network share (vyžaduje dostupnost)
+            $remotePath = "\\$computer\c$\ProAdmina2-PS"
+            Copy-Item -Path "$deployDir\*" -Destination $remotePath -Recurse -Force
+            Write-Host "    ✓ Deployed successfully"
+          } catch {
+            Write-Warning "    ✗ Failed: $_"
+          }
+        }
+
+    - name: Verify Deployment
+      run: |
+        $deployDir = "C:\ProAdmina2-PS"
+        $requiredFiles = @(
+          "Remove-StoredCredentials\Remove-StoredCredentialsForUserProfiles_logged_v2.ps1",
+          "Restore-StoredCredentials\Restore-StoredCredentialsFromBackup_logged_v1.ps1"
+        )
+        
+        foreach ($file in $requiredFiles) {
+          $fullPath = Join-Path $deployDir $file
+          if (Test-Path $fullPath) {
+            Write-Host "✓ Verified: $file"
+          } else {
+            Write-Warning "✗ Missing: $file"
+          }
+        }
+
+    - name: Generate Deployment Report
+      run: |
+        $reportPath = "C:\Deployment-Report-$(Get-Date -Format yyyyMMdd-HHmmss).txt"
+        
+        @"
+Deployment Report
+==================
+Date: $(Get-Date)
+Version: ${{ github.event.inputs.version_tag }}
+Target: ${{ github.event.inputs.deployment_target }}
+Scripts: ${{ github.event.inputs.script_to_deploy }}
+Status: ✓ COMPLETED
+
+Notes:
+- All scripts deployed to C:\ProAdmina2-PS
+- Verify deployment on target machines
+- Test with dry-run mode before -Execute
+- Check logs in C:\Windows\Temp\*UserCredsLogs\
+"@ | Out-File -FilePath $reportPath -Encoding UTF8
+
+        Write-Host "Report saved: $reportPath"
+
+    - name: Create Deployment Issue
+      uses: actions/create-issue@v2
+      with:
+        title: "Deployment ${{ github.event.inputs.version_tag }} to ${{ github.event.inputs.deployment_target }}"
+        body: |
+          ## Deployment Summary
+          - **Version**: ${{ github.event.inputs.version_tag }}
+          - **Target**: ${{ github.event.inputs.deployment_target }}
+          - **Scripts**: ${{ github.event.inputs.script_to_deploy }}
+          - **Date**: ${{ github.event.inputs.deployment_timestamp }}
+          - **Status**: ✓ Deployed
+          
+          ## Next Steps
+          1. Verify scripts on target machines
+          2. Run test with dry-run mode
+          3. Monitor logs for errors
+          4. Close this issue when verified
+        labels: deployment

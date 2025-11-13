@@ -1,0 +1,73 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v3
+
+    - name: Get version from tag
+      id: tag_name
+      run: |
+        VERSION=${GITHUB_REF#refs/tags/}
+        echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
+        echo "TAG=$VERSION" >> $GITHUB_OUTPUT
+
+    - name: Create Release Archive
+      run: |
+        mkdir -p release
+        
+        # Kopírování souborů
+        cp -r "Remove-StoredCredentials/" "release/"
+        cp -r "Restore-StoredCredentials/" "release/"
+        cp "README.md" "release/"
+        cp "CHANGELOG.md" "release/"
+        cp ".gitignore" "release/"
+        
+        # Vytvoření ZIP
+        cd release
+        zip -r "ProAdmina2-PS-${{ steps.tag_name.outputs.VERSION }}.zip" .
+        cd ..
+        mv "release/ProAdmina2-PS-${{ steps.tag_name.outputs.VERSION }}.zip" .
+
+    - name: Create GitHub Release
+      uses: softprops/action-gh-release@v1
+      with:
+        files: ProAdmina2-PS-${{ steps.tag_name.outputs.VERSION }}.zip
+        body: |
+          # ProAdmina2 PowerShell Scripts ${{ steps.tag_name.outputs.VERSION }}
+          
+          ## Release Notes
+          See [CHANGELOG.md](CHANGELOG.md) for detailed changes.
+          
+          ## Installation
+          ```powershell
+          # Extract the archive
+          Expand-Archive -Path "ProAdmina2-PS-${{ steps.tag_name.outputs.VERSION }}.zip" -DestinationPath "C:\ProAdmina2-PS"
+          
+          # Or clone from repository
+          git clone https://github.com/mfcr/ProAdmina2-PS.git C:\ProAdmina2-PS
+          git checkout ${{ steps.tag_name.outputs.VERSION }}
+          ```
+          
+          ## Usage
+          See README.md for detailed usage instructions.
+          
+          **Status**: ✅ Production Ready
+        draft: false
+        prerelease: false
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Publish to Wiki
+      run: |
+        echo "Release ${{ steps.tag_name.outputs.VERSION }} published successfully"
+        echo "Download: https://github.com/mfcr/ProAdmina2-PS/releases/tag/${{ steps.tag_name.outputs.VERSION }}"

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Users>
+  <User>
+    <Login>U028643_Test8</Login>
+    <Jmeno>Test</Jmeno>
+    <Prijmeni>Testovič8</Prijmeni>
+    <Office>Office</Office>
+    <Department>Department</Department>
+    <Manager>U028643</Manager>
+    <Email>Test.Testovic8@celnisprava.gov.cz</Email>
+    <Server>\\R520301NT03V\Home</Server>
+    <Description>Description</Description>
+    <Company>Company</Company>
+    <Skupiny>SU_CZ520000_Plocha;SU_CZ520000_AllUsers</Skupiny>
+    <OUPath>OU=CZ520000,OU=CS-Users,DC=cs,DC=mfcr,DC=cz</OUPath>
+    <HomeDrive>H:</HomeDrive>
+    <Password>VitejtevCS2025...</Password>
+  </User>
+  <User>
+    <Login>U028643_Test9</Login>
+    <Jmeno>Test</Jmeno>
+    <Prijmeni>Testovič9</Prijmeni>
+    <Office>Office</Office>
+    <Department>Department</Department>
+    <Manager>U028643</Manager>
+    <Email>Test.Testovic9@celnisprava.gov.cz</Email>
+    <Server>\\R520301NT03V\Home</Server>
+    <Description>Description</Description>
+    <Company>Company</Company>
+    <Skupiny>SU_CZ520000_Plocha;SU_CZ520000_AllUsers</Skupiny>
+    <OUPath>OU=CZ520000,OU=CS-Users,DC=cs,DC=mfcr,DC=cz</OUPath>
+    <HomeDrive>H:</HomeDrive>
+    <Password>VitejtevCS2025...</Password>
+  </User>
+</Users>
